@@ -1,0 +1,7 @@
+# Used for repos under the TSA folder: GitHub access as dmytro-olaba (work account).
+[credential "https://github.com"]
+	helper =
+	helper = "!f() { test \"$1\" = get || exit 0; echo username=dmytro-olaba; echo password=$(gh auth token --user dmytro-olaba); }; f"
+[user]
+	name = dolaba
+	email = dmyto.olaba@tsalliance.com.ua

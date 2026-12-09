@@ -4,6 +4,7 @@ import json
 import sys
 import os
 import re
+import shlex
 import subprocess
 
 # argv[1] = kitty @ ls (JSON), argv[2] = kitty @ ls --output-format=session
@@ -133,8 +134,10 @@ for oswin in json_data:
                 if name == "kiro-cli" and "--resume" not in cmd:
                     cmd.append("--resume")
                 elif name == "claude":
-                    cmd = [c for c in cmd if c != "--continue"]
-                    cmd.append("--continue")
+                    # Start through fish so the `claude` fish function picks the account by folder
+                    args = cmd[2:] if os.path.basename(cmd[0]) == "node" else cmd[1:]
+                    args = [c for c in args if c != "--continue"] + ["--continue"]
+                    cmd = ["fish", "-c", shlex.quote(" ".join(["claude"] + [shlex.quote(a) for a in args]))]
                 window_launches[win_id] = f"launch --cwd={cwd} {' '.join(cmd)}"
             else:
                 window_launches[win_id] = f"launch --cwd={cwd}"

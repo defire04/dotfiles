@@ -7,3 +7,5 @@
 [credential "https://gist.github.com"]
 	helper = 
 	helper = !/usr/bin/gh auth git-credential
+[includeIf "gitdir:/mnt/rivia/Programming/Projects/TSA/"]
+	path = /home/dima/.config/git/config-tsa
