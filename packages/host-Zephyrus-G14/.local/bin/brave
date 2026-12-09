@@ -8,9 +8,41 @@ export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
 export __GLX_VENDOR_LIBRARY_NAME=mesa
 export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json
 
-# Personal profile by default. The TSA profile ("Profile 1") opens only on request:
-# menu action "TSA profile" or `brave --profile-directory="Profile 1"`.
+# Profile choice when none is given:
+# - TSA profile ("Profile 1") for work links (Jira, Mattermost, TSA stands, GitHub org),
+#   and for any link clicked in a kitty window whose program runs in the TSA folder;
+# - personal profile ("Default") for everything else.
+# Explicit choice: menu action "TSA profile" or `brave --profile-directory="Profile 1"`.
 case " $* " in
     *--profile-directory*) exec /usr/bin/brave "$@" ;;
-    *) exec /usr/bin/brave --profile-directory=Default "$@" ;;
 esac
+
+TSA_ROOT=/mnt/rivia/Programming/Projects/TSA
+
+work_url() {
+    case "$1" in
+        *://jira.tradeservice.com.ua* | *://chat.tradeservice.com.ua* | *.tsa-dev.pp.ua* | *.tsa.pp.ua* | \
+        *://tsa-dev.pp.ua* | *://tsa.pp.ua* | *tsa.local* | *github.com/Trade-Service-Alliance*) return 0 ;;
+    esac
+    return 1
+}
+
+# Working folder of the program in the focused kitty window (empty if kitty is not focused).
+kitty_cwd() {
+    sock=${KITTY_LISTEN_ON:-unix:$(ss -lx 2>/dev/null | grep -o '@kitty-main\.sock-[0-9]*' | head -n 1)}
+    [ "$sock" = "unix:" ] && return
+    timeout 2 kitty @ --to "$sock" ls 2>/dev/null | jq -r '
+        .[] | select(.is_focused) | .tabs[] | select(.is_focused) | .windows[] | select(.is_focused)
+        | ([.foreground_processes[].cwd] | last) // .cwd' 2>/dev/null
+}
+
+profile=Default
+for arg in "$@"; do
+    work_url "$arg" && profile="Profile 1"
+done
+if [ "$profile" = Default ]; then
+    case "$(realpath -q "$(kitty_cwd)" 2>/dev/null)" in
+        "$TSA_ROOT" | "$TSA_ROOT"/*) profile="Profile 1" ;;
+    esac
+fi
+exec /usr/bin/brave --profile-directory="$profile" "$@"
