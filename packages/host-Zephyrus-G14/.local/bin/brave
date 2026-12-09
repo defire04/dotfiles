@@ -7,4 +7,10 @@
 export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
 export __GLX_VENDOR_LIBRARY_NAME=mesa
 export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json
-exec /usr/bin/brave "$@"
+
+# Personal profile by default. The TSA profile ("Profile 1") opens only on request:
+# menu action "TSA profile" or `brave --profile-directory="Profile 1"`.
+case " $* " in
+    *--profile-directory*) exec /usr/bin/brave "$@" ;;
+    *) exec /usr/bin/brave --profile-directory=Default "$@" ;;
+esac
