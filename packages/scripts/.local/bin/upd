@@ -1,7 +1,7 @@
 #!/bin/bash
 # upd — полное обновление системы одной командой, без вопросов. Ноутбук и ПК (CachyOS).
 #   upd             зеркала (если рейтингу больше 7 дней), pacman + AUR, бесхозные пакеты,
-#                   .pacnew, Flatpak, проверка прошивок, нужна ли перезагрузка
+#                   .pacnew, Flatpak, виджет Claude Usage, проверка прошивок, нужна ли перезагрузка
 #   upd --mirrors   то же, но рейтинг зеркал пересчитать в любом случае
 # .pacnew сам удаляет только у списков зеркал (их всё равно пересобирает cachyos-rate-mirrors).
 # Остальные (/etc/pacman.conf, resolv.conf…) НЕ трогает — только перечисляет в конце:
@@ -58,6 +58,12 @@ if command -v flatpak >/dev/null; then
     step "Flatpak"
     flatpak update -y --noninteractive
     flatpak uninstall --unused -y --noninteractive
+fi
+
+# --- KDE-виджет Claude Usage: не пакет, лежит в dotfiles с правкой «второй аккаунт»
+if command -v update-claude-usage >/dev/null; then
+    step "Виджет Claude Usage"
+    update-claude-usage || notes+=("виджет Claude Usage не обновлён: правка не наложилась, см. system-update.md")
 fi
 
 # --- Прошивки: только проверить

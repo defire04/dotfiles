@@ -1,0 +1,321 @@
+diff --color -ruN a/contents/config/main.xml b/contents/config/main.xml
+--- a/contents/config/main.xml	2026-12-09 17:20:54.012656265 +0100
++++ b/contents/config/main.xml	2026-12-09 17:20:54.014760289 +0100
+@@ -130,6 +130,10 @@
+             <label>Path to .credentials.json or the folder containing it (empty = $CLAUDE_CONFIG_DIR, else ~/.claude)</label>
+             <default></default>
+         </entry>
++        <entry name="secondCredentialsPath" type="String">
++            <label>Claude config folder of a second account (local patch), empty = off</label>
++            <default></default>
++        </entry>
+         <entry name="baseUrl" type="String">
+             <label>Custom API base URL (leave empty to use ~/.claude/.credentials.json)</label>
+             <default></default>
+diff --color -ruN a/contents/ui/configAccount.qml b/contents/ui/configAccount.qml
+--- a/contents/ui/configAccount.qml	2026-12-09 17:20:54.012358401 +0100
++++ b/contents/ui/configAccount.qml	2026-12-09 17:20:54.014260760 +0100
+@@ -14,6 +14,7 @@
+ 
+     property string cfg_language
+     property string cfg_credentialsPath
++    property string cfg_secondCredentialsPath
+     property bool cfg_autoRefreshSession
+     property string cfg_baseUrl
+     property string cfg_apiKey
+@@ -47,6 +48,23 @@
+             font.italic: true
+             opacity: 0.7
+             wrapMode: Text.WordWrap
++            Layout.fillWidth: true
++            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
++        }
++
++        QQC2.TextField {
++            Kirigami.FormData.label: "Second account:"
++            placeholderText: "~/.claude-tsa"
++            text: cfg_secondCredentialsPath
++            onTextChanged: cfg_secondCredentialsPath = text
++            Layout.fillWidth: true
++        }
++
++        QQC2.Label {
++            text: "Claude config folder of a second account. Shown next to the main one in the panel and in the popup. Leave empty to show one account."
++            font.italic: true
++            opacity: 0.7
++            wrapMode: Text.WordWrap
+             Layout.fillWidth: true
+             Layout.preferredWidth: Kirigami.Units.gridUnit * 20
+         }
+diff --color -ruN a/contents/ui/FullView.qml b/contents/ui/FullView.qml
+--- a/contents/ui/FullView.qml	2026-12-09 17:20:54.012512718 +0100
++++ b/contents/ui/FullView.qml	2026-12-09 17:20:54.014497400 +0100
+@@ -82,6 +82,14 @@
+                 {id: "links", enabled: true}
+             ]
+         }
++        // Local patch: second account card goes right after the usage card
++        // Build a new array: changing the old one in place does not update the Repeater.
++        if (!cardOrder.some(function(c) { return c.id === "second" })) {
++            var list = cardOrder.slice()
++            var at = list.findIndex(function(c) { return c.id === "usage" })
++            list.splice(at >= 0 ? at + 1 : list.length, 0, {id: "second", enabled: true})
++            cardOrder = list
++        }
+     }
+ 
+     Component.onCompleted: parseCardOrder()
+@@ -94,6 +102,8 @@
+         switch (cardId) {
+             case "account": return root.accountEmail !== "" || root.planName !== ""
+             case "usage": return true
++            case "second": return root.hasSecond
++            case "mainbars": return true
+             case "models": return root.modelUsage.length > 0 || root.modelLimits.length > 0
+             case "extra": return root.extraEnabled
+             case "tokens": return root.tokenStats.length > 0
+@@ -107,6 +117,8 @@
+     property var cardComponents: ({
+         "account": cardAccountComp,
+         "usage": cardUsageComp,
++        "second": cardSecondComp,
++        "mainbars": cardMainBarsComp,
+         "models": cardModelsComp,
+         "extra": cardExtraComp,
+         "tokens": cardTokensComp,
+@@ -168,6 +180,115 @@
+         }
+     }
+ 
++    // Local patch: compact account card. Header "e-mail · plan", then one
++    // thin bar per limit with percent and time to reset. Used for both accounts.
++    component AccountBarsCard: Rectangle {
++        property string title
++        property string email
++        property string plan
++        property string error
++        property var rows: []
++
++        Layout.fillWidth: true
++        radius: Kirigami.Units.cornerRadius
++        color: full.cardColor
++        implicitHeight: barsCol.implicitHeight + Kirigami.Units.mediumSpacing * 2
++
++        ColumnLayout {
++            id: barsCol
++            anchors.fill: parent
++            anchors.margins: Kirigami.Units.mediumSpacing
++            spacing: Kirigami.Units.smallSpacing
++
++            RowLayout {
++                Layout.fillWidth: true
++                PlasmaComponents.Label {
++                    text: email !== "" ? email : title
++                    font.bold: true
++                    elide: Text.ElideRight
++                    Layout.fillWidth: true
++                }
++                PlasmaComponents.Label {
++                    visible: plan !== ""
++                    text: plan
++                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize
++                    opacity: 0.7
++                }
++            }
++            PlasmaComponents.Label {
++                visible: error !== ""
++                text: "⚠ " + error
++                color: Kirigami.Theme.negativeTextColor
++                font.pixelSize: Kirigami.Theme.smallFont.pixelSize
++            }
++            Repeater {
++                model: rows
++                delegate: ColumnLayout {
++                    Layout.fillWidth: true
++                    spacing: 1
++                    RowLayout {
++                        Layout.fillWidth: true
++                        PlasmaComponents.Label { text: modelData.label; font.pixelSize: Kirigami.Theme.smallFont.pixelSize; opacity: 0.8 }
++                        PlasmaComponents.Label {
++                            visible: modelData.reset !== null && root.formatTimeRemaining(modelData.reset) !== ""
++                            text: "· " + root.formatTimeRemaining(modelData.reset)
++                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
++                            opacity: 0.55
++                        }
++                        Item { Layout.fillWidth: true }
++                        PlasmaComponents.Label {
++                            text: Math.round(root.shown(modelData.pct)) + "%"
++                            font.bold: true
++                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
++                            color: root.getUsageColor(modelData.pct, root.useTimeAware ? modelData.time : undefined)
++                        }
++                    }
++                    Rectangle {
++                        Layout.fillWidth: true
++                        implicitHeight: full.barHeight
++                        radius: height / 2
++                        color: Qt.alpha(Kirigami.Theme.textColor, 0.15)
++                        Rectangle {
++                            width: parent.width * Math.min(root.shown(modelData.pct) / 100, 1)
++                            height: parent.height
++                            radius: height / 2
++                            color: root.getUsageColor(modelData.pct, root.useTimeAware ? modelData.time : undefined)
++                        }
++                    }
++                }
++            }
++        }
++    }
++
++    Component {
++        id: cardMainBarsComp
++        AccountBarsCard {
++            title: i18n.tr("Account")
++            email: root.accountEmail
++            plan: root.planName
++            error: root.errorMsg
++            rows: [
++                { label: i18n.tr("Session (5hr)"), pct: root.sessionUsagePercent, time: root.sessionTimePct, reset: root.sessionResetTime },
++                { label: i18n.tr("Weekly (7day)"), pct: root.weeklyUsagePercent, time: root.weeklyTimePct, reset: root.weeklyResetTime }
++            ]
++        }
++    }
++
++    Component {
++        id: cardSecondComp
++        AccountBarsCard {
++            visible: root.hasSecond
++            title: i18n.tr("Account") + " 2"
++            email: root.secondEmail
++            plan: root.secondPlan
++            error: root.secondError
++            rows: [
++                { label: i18n.tr("Session (5hr)"), pct: root.secondSessionPercent, time: root.secondSessionTimePct, reset: root.secondSessionResetTime },
++                { label: i18n.tr("Weekly (7day)"), pct: root.secondWeeklyPercent, time: root.secondWeeklyTimePct, reset: root.secondWeeklyResetTime }
++            ]
++        }
++    }
++
+     Component {
+         id: cardUsageComp
+         RowLayout {
+diff --color -ruN a/contents/ui/main.qml b/contents/ui/main.qml
+--- a/contents/ui/main.qml	2026-12-09 17:20:54.012594079 +0100
++++ b/contents/ui/main.qml	2026-12-09 17:20:54.014660654 +0100
+@@ -1072,6 +1072,7 @@
+         root.lastFetchTime = 0
+         root.autoRefreshAttempted = false
+         loadCredentials()
++        fetchSecond()
+     }
+ 
+     // Compact representation (panel)
+@@ -2219,6 +2220,108 @@
+         onNewData: function(sourceName, data) { disconnectSource(sourceName) }
+     }
+ 
++    // === Second account (local patch, not upstream) ===
++    // Shows a second Claude account (its own config folder) next to the main one.
++    // Setting: secondCredentialsPath, a Claude config folder such as ~/.claude-tsa.
++    readonly property string secondPath: (Plasmoid.configuration.secondCredentialsPath || "").trim().replace(/\/+$/, "")
++    readonly property bool hasSecond: root.secondPath !== ""
++    property real secondSessionPercent: 0
++    property real secondWeeklyPercent: 0
++    property var secondSessionResetTime: null
++    property var secondWeeklyResetTime: null
++    property string secondEmail: ""
++    property string secondPlan: ""
++    property string secondError: ""
++    property bool secondLoaded: false
++    property bool secondRefreshTried: false
++    readonly property real secondSessionTimePct: elapsedPct(root.secondSessionResetTime, 18000000)
++    readonly property real secondWeeklyTimePct: elapsedPct(root.secondWeeklyResetTime, 604800000)
++
++    function fetchSecond() {
++        if (!root.hasSecond) return
++        var dir = shQuotePath(root.secondPath)
++        var script = Qt.resolvedUrl("../scripts/fetch_usage.sh").toString().replace("file://", "")
++        var proxyEnv = root.proxyUrl ? "env CLAUDE_USAGE_PROXY=" + shQuote(root.proxyUrl) + " " : ""
++        secondFetcher.connectSource(proxyEnv + "sh '" + script + "' " + dir + "/.credentials.json")
++        secondAccountReader.connectSource("cat -- " + dir + "/.credentials.json 2>/dev/null; echo; echo @@SPLIT@@; cat -- " + dir + "/.claude.json 2>/dev/null")
++    }
++
++    Plasma5Support.DataSource {
++        id: secondFetcher
++        engine: "executable"
++        connectedSources: []
++
++        onNewData: function(sourceName, data) {
++            disconnectSource(sourceName)
++            var stdout = data["stdout"] || ""
++            if (stdout.trim() === "NOCREDS") {
++                root.secondError = i18n.tr("Not signed in")
++                return
++            }
++            var idx = stdout.lastIndexOf("\n")
++            var status = parseInt((idx >= 0 ? stdout.substring(idx + 1) : "").trim().split(" ")[0]) || 0
++            var body = idx >= 0 ? stdout.substring(0, idx) : ""
++            if (status === 200) {
++                try {
++                    var d = JSON.parse(body)
++                    var fiveHour = d.five_hour || {}
++                    var sevenDay = d.seven_day || {}
++                    root.secondSessionPercent = fiveHour.utilization || 0
++                    root.secondWeeklyPercent = sevenDay.utilization || 0
++                    root.secondSessionResetTime = fiveHour.resets_at ? new Date(fiveHour.resets_at) : null
++                    root.secondWeeklyResetTime = sevenDay.resets_at ? new Date(sevenDay.resets_at) : null
++                    root.secondError = ""
++                    root.secondLoaded = true
++                    root.secondRefreshTried = false
++                } catch (e) {
++                    root.secondError = "Parse error"
++                }
++            } else if (status === 401 && !root.secondRefreshTried) {
++                // Expired token: let the claude CLI of that folder refresh it, then retry.
++                root.secondRefreshTried = true
++                var script = Qt.resolvedUrl("../scripts/silent-refresh.sh").toString().replace("file://", "")
++                secondRefreshRunner.connectSource("env CLAUDE_CONFIG_DIR=" + shQuotePath(root.secondPath) + " sh '" + script + "'")
++            } else {
++                root.secondError = status === 429 ? i18n.tr("Rate limited") : ("HTTP " + status)
++                console.log("Claude Usage: second account error, status", status)
++            }
++        }
++    }
++
++    Plasma5Support.DataSource {
++        id: secondRefreshRunner
++        engine: "executable"
++        connectedSources: []
++        onNewData: function(sourceName, data) {
++            disconnectSource(sourceName)
++            fetchSecond()
++        }
++    }
++
++    Plasma5Support.DataSource {
++        id: secondAccountReader
++        engine: "executable"
++        connectedSources: []
++
++        onNewData: function(sourceName, data) {
++            disconnectSource(sourceName)
++            var parts = (data["stdout"] || "").split("@@SPLIT@@")
++            var sub = ""
++            try { sub = (JSON.parse(parts[0]).claudeAiOauth || {}).subscriptionType || "" } catch (e) {}
++            root.secondPlan = sub ? sub.charAt(0).toUpperCase() + sub.slice(1) : ""
++            try { root.secondEmail = (JSON.parse(parts[1] || "{}").oauthAccount || {}).emailAddress || "" } catch (e) {}
++        }
++    }
++
++    Timer {
++        id: secondTimer
++        interval: Math.max(Plasmoid.configuration.refreshInterval || 5, 1) * 60000
++        running: root.hasSecond
++        repeat: true
++        triggeredOnStart: true
++        onTriggered: fetchSecond()
++    }
++
+     Component.onCompleted: {
+         console.log("Claude Usage: Widget loaded")
+         reloadQuickLinks()

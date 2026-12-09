@@ -1,0 +1,43 @@
+#!/bin/bash
+# update-claude-usage — обновить KDE-виджет Claude Usage (izll/plasma-claude-usage)
+# и снова наложить свою правку «второй аккаунт».
+#   update-claude-usage          поставить свежий релиз, если он новее установленного
+#   update-claude-usage --force  поставить релиз заново, даже если версия та же
+# Почему не кнопкой в KDE: папка виджета — симлинк в dotfiles, встроенное обновление
+# её удаляет и не может положить новую, и оно стирает правку.
+# Если правка не наложилась (автор переписал код) — скрипт ничего не меняет и выходит с ошибкой.
+# Документация: .Infra/guides/system-update.md
+set -euo pipefail
+
+REPO=izll/plasma-claude-usage
+WIDGET=$HOME/dotfiles/packages/plasma-themes/.local/share/plasma/plasmoids/org.kde.plasma.claudeusage
+PATCH=$HOME/dotfiles/packages/scripts/.local/share/claude-usage-widget/second-account.patch
+
+installed=$(grep -oP '"Version":\s*"\K[^"]+' "$WIDGET/metadata.json" 2>/dev/null || echo none)
+release=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest")
+latest=$(grep -oP '"tag_name":\s*"v?\K[^"]+' <<<"$release")
+url=$(grep -oP '"browser_download_url":\s*"\K[^"]+\.plasmoid' <<<"$release" | head -n 1)
+
+echo "Claude Usage: установлено $installed, последний релиз $latest"
+if [[ $installed == "$latest" && ${1:-} != --force ]]; then
+    echo "обновлять нечего"
+    exit 0
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL -o "$tmp/widget.plasmoid" "$url"
+mkdir "$tmp/new"
+unzip -q "$tmp/widget.plasmoid" -d "$tmp/new"
+
+if ! patch -d "$tmp/new" -p1 --dry-run --quiet < "$PATCH" >/dev/null; then
+    echo "Правка «второй аккаунт» не накладывается на $latest. Виджет не трогал." >&2
+    echo "Перенести правку вручную, потом обновить $PATCH." >&2
+    exit 1
+fi
+patch -d "$tmp/new" -p1 --quiet --no-backup-if-mismatch < "$PATCH"
+
+find "$WIDGET" -mindepth 1 -delete
+cp -r "$tmp/new/." "$WIDGET/"
+systemctl --user restart plasma-plasmashell
+echo "готово: $latest с правкой «второй аккаунт», plasmashell перезапущен"

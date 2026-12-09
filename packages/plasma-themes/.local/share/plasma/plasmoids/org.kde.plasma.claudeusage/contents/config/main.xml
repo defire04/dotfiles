@@ -22,9 +22,29 @@
             <label>Show Claude icon in panel</label>
             <default>true</default>
         </entry>
+        <entry name="panelMargin" type="Int">
+            <label>Horizontal panel margin in pixels</label>
+            <default>4</default>
+        </entry>
         <entry name="iconSize" type="Int">
             <label>Panel icon size (0 = auto)</label>
             <default>0</default>
+        </entry>
+        <entry name="metricsScale" type="Int">
+            <label>Metrics size as a percentage (100 = default)</label>
+            <default>100</default>
+        </entry>
+        <entry name="showWindowLabels" type="Bool">
+            <label>Show 5h/7d window labels on the panel rings</label>
+            <default>false</default>
+        </entry>
+        <entry name="ringCenter" type="String">
+            <label>Ring center content (percent or logo)</label>
+            <default>percent</default>
+        </entry>
+        <entry name="ringLogoSize" type="Int">
+            <label>Logo size inside the ring, as a percentage of its inner diameter</label>
+            <default>85</default>
         </entry>
         <entry name="panelStyle" type="String">
             <label>Panel display style (text or circular)</label>
@@ -62,6 +82,14 @@
             <label>Check for Claude Code updates via npm registry</label>
             <default>true</default>
         </entry>
+        <entry name="checkWidgetUpdates" type="Bool">
+            <label>Check the KDE Store for a newer version of this widget</label>
+            <default>true</default>
+        </entry>
+        <entry name="enableStatusCheck" type="Bool">
+            <label>Check status.claude.com for Claude Code and API problems</label>
+            <default>true</default>
+        </entry>
         <entry name="showInstallations" type="Bool">
             <label>Show Claude Code installations in popup</label>
             <default>false</default>
@@ -77,6 +105,34 @@
         <entry name="processCheckInterval" type="Int">
             <label>Process check interval in seconds</label>
             <default>30</default>
+        </entry>
+        <entry name="showRemaining" type="Bool">
+            <label>Show the remaining part of each limit instead of the used part</label>
+            <default>false</default>
+        </entry>
+        <entry name="usageCache" type="String">
+            <label>Last usage data (internal cache, JSON)</label>
+            <default></default>
+        </entry>
+        <entry name="usageCacheTime" type="String">
+            <label>When the usage data was last fetched (ms since epoch, internal)</label>
+            <default></default>
+        </entry>
+        <entry name="knownModels" type="String">
+            <label>Model names seen in the usage data, for the settings page (internal)</label>
+            <default></default>
+        </entry>
+        <entry name="proxyUrl" type="String">
+            <label>Proxy for the widget's own network requests, e.g. socks5h://127.0.0.1:1080 (empty = direct)</label>
+            <default></default>
+        </entry>
+        <entry name="credentialsPath" type="String">
+            <label>Path to .credentials.json or the folder containing it (empty = $CLAUDE_CONFIG_DIR, else ~/.claude)</label>
+            <default></default>
+        </entry>
+        <entry name="secondCredentialsPath" type="String">
+            <label>Claude config folder of a second account (local patch), empty = off</label>
+            <default></default>
         </entry>
         <entry name="baseUrl" type="String">
             <label>Custom API base URL (leave empty to use ~/.claude/.credentials.json)</label>
