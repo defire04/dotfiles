@@ -1,0 +1,8 @@
+/* GTK theme used only by the IBus candidate panel (ibus panel custom-theme). */
+@import url("/usr/share/themes/Breeze-Dark/gtk-3.0/gtk.css");
+
+/* Catppuccin Macchiato, same as kitty */
+@define-color theme_bg_color #24273A;
+@define-color theme_fg_color #CAD3F5;
+@define-color theme_selected_bg_color #F4DBD6;
+@define-color theme_selected_fg_color #24273A;
