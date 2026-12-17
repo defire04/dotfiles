@@ -128,6 +128,9 @@ tiles={"layoutDirection":"horizontal","tiles":[{"width":0.25},{"width":0.5},{"wi
 [Tiling][c9905ffa-9d0d-482a-a853-7c71cd0d3a7a][d93aa171-7a76-4732-a233-eef69def30f3]
 tiles={"layoutDirection":"horizontal","tiles":[{"width":0.25},{"width":0.5},{"width":0.25}]}
 
+[Wayland]
+InputMethod=/usr/share/applications/org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop
+
 [Windows]
 FocusStealingPreventionLevel=0
 RollOverDesktops=true
