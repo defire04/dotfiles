@@ -1,0 +1,15 @@
+# Empty package that stands in for python-nltk.
+# python-nltk 3.10.4 crashes ibus-typing-booster (it sets regex VERSION1),
+# and typing-booster needs nltk only for synonyms. See .Infra machines/zephyrus-g14.md part 16.
+pkgname=python-nltk-dummy
+pkgver=1
+pkgrel=1
+pkgdesc="Empty stand-in for python-nltk (keeps ibus-typing-booster working)"
+arch=('any')
+license=('0BSD')
+provides=('python-nltk=99')
+conflicts=('python-nltk')
+
+package() {
+  :
+}
