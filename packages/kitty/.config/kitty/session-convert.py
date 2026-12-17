@@ -77,6 +77,48 @@ def clean_cmd(cmd):
     return result
 
 
+def claude_session_id(pid):
+    """Chat id of a running claude process: Claude Code writes <config>/sessions/<pid>.json."""
+    home = os.path.expanduser("~")
+    try:
+        dirs = [os.path.join(home, d) for d in os.listdir(home) if d.startswith(".claude") and os.path.isdir(os.path.join(home, d))]
+    except OSError:
+        dirs = []
+    env_dir = os.environ.get("CLAUDE_CONFIG_DIR")
+    if env_dir:
+        dirs.insert(0, env_dir)
+    for d in dirs:
+        try:
+            with open(os.path.join(d, "sessions", f"{pid}.json")) as f:
+                sid = json.load(f).get("sessionId", "")
+            if re.fullmatch(r"[0-9a-f-]{36}", sid or ""):
+                return sid
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def strip_resume_args(args):
+    """Drop --continue/-c and --resume/-r with its chat id, if any."""
+    out, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--continue", "-c"):
+            i += 1
+            continue
+        if a in ("--resume", "-r"):
+            i += 1
+            if i < len(args) and re.fullmatch(r"[0-9a-f-]{36}", args[i]):
+                i += 1
+            continue
+        if a.startswith("--resume="):
+            i += 1
+            continue
+        out.append(a)
+        i += 1
+    return out
+
+
 # --- build window_id -> launch args map from JSON ---
 
 window_launches = {}  # {win_id: "launch --cwd=... program args"}
@@ -135,8 +177,11 @@ for oswin in json_data:
                     cmd.append("--resume")
                 elif name == "claude":
                     # Start through fish so the `claude` fish function picks the account by folder
+                    # Resume this tab's own chat by its id; --continue (last chat in the
+                    # folder) only when the id is unknown.
                     args = cmd[2:] if os.path.basename(cmd[0]) == "node" else cmd[1:]
-                    args = [c for c in args if c != "--continue"] + ["--continue"]
+                    sid = claude_session_id(real_pid)
+                    args = strip_resume_args(args) + (["--resume", sid] if sid else ["--continue"])
                     cmd = ["fish", "-c", shlex.quote(" ".join(["claude"] + [shlex.quote(a) for a in args]))]
                 window_launches[win_id] = f"launch --cwd={cwd} {' '.join(cmd)}"
             else:
