@@ -1,8 +1,8 @@
 diff --color -ruN a/contents/config/main.xml b/contents/config/main.xml
---- a/contents/config/main.xml	2026-12-09 17:20:54.012656265 +0100
-+++ b/contents/config/main.xml	2026-12-09 17:20:54.014760289 +0100
+--- a/contents/config/main.xml	2026-12-17 13:42:46.039426809 +0100
++++ b/contents/config/main.xml	2026-12-17 13:42:46.041200879 +0100
 @@ -130,6 +130,10 @@
-             <label>Path to .credentials.json or the folder containing it (empty = $CLAUDE_CONFIG_DIR, else ~/.claude)</label>
+             <label>Claude config folder handed to Claude Code as CLAUDE_CONFIG_DIR (empty = $CLAUDE_CONFIG_DIR, else ~/.claude). A trailing .credentials.json is ignored; the widget never reads it</label>
              <default></default>
          </entry>
 +        <entry name="secondCredentialsPath" type="String">
@@ -10,20 +10,20 @@ diff --color -ruN a/contents/config/main.xml b/contents/config/main.xml
 +            <default></default>
 +        </entry>
          <entry name="baseUrl" type="String">
-             <label>Custom API base URL (leave empty to use ~/.claude/.credentials.json)</label>
+             <label>Custom usage endpoint base URL, used with an API key (leave empty to get usage from Claude Code)</label>
              <default></default>
 diff --color -ruN a/contents/ui/configAccount.qml b/contents/ui/configAccount.qml
---- a/contents/ui/configAccount.qml	2026-12-09 17:20:54.012358401 +0100
-+++ b/contents/ui/configAccount.qml	2026-12-09 17:20:54.014260760 +0100
+--- a/contents/ui/configAccount.qml	2026-12-17 13:42:46.039137467 +0100
++++ b/contents/ui/configAccount.qml	2026-12-17 13:42:46.041091094 +0100
 @@ -14,6 +14,7 @@
  
      property string cfg_language
      property string cfg_credentialsPath
 +    property string cfg_secondCredentialsPath
-     property bool cfg_autoRefreshSession
      property string cfg_baseUrl
      property string cfg_apiKey
-@@ -47,6 +48,23 @@
+     property string cfg_proxyUrl
+@@ -58,6 +59,23 @@
              font.italic: true
              opacity: 0.7
              wrapMode: Text.WordWrap
@@ -48,9 +48,9 @@ diff --color -ruN a/contents/ui/configAccount.qml b/contents/ui/configAccount.qm
              Layout.preferredWidth: Kirigami.Units.gridUnit * 20
          }
 diff --color -ruN a/contents/ui/FullView.qml b/contents/ui/FullView.qml
---- a/contents/ui/FullView.qml	2026-12-09 17:20:54.012512718 +0100
-+++ b/contents/ui/FullView.qml	2026-12-09 17:20:54.014497400 +0100
-@@ -82,6 +82,14 @@
+--- a/contents/ui/FullView.qml	2026-12-17 13:42:46.039284603 +0100
++++ b/contents/ui/FullView.qml	2026-12-17 13:42:46.041115179 +0100
+@@ -83,6 +83,14 @@
                  {id: "links", enabled: true}
              ]
          }
@@ -65,16 +65,16 @@ diff --color -ruN a/contents/ui/FullView.qml b/contents/ui/FullView.qml
      }
  
      Component.onCompleted: parseCardOrder()
-@@ -94,6 +102,8 @@
+@@ -95,6 +103,8 @@
          switch (cardId) {
              case "account": return root.accountEmail !== "" || root.planName !== ""
              case "usage": return true
 +            case "second": return root.hasSecond
 +            case "mainbars": return true
              case "models": return root.modelUsage.length > 0 || root.modelLimits.length > 0
-             case "extra": return root.extraEnabled
+             case "extra": return root.extraVisible
              case "tokens": return root.tokenStats.length > 0
-@@ -107,6 +117,8 @@
+@@ -108,6 +118,8 @@
      property var cardComponents: ({
          "account": cardAccountComp,
          "usage": cardUsageComp,
@@ -83,7 +83,7 @@ diff --color -ruN a/contents/ui/FullView.qml b/contents/ui/FullView.qml
          "models": cardModelsComp,
          "extra": cardExtraComp,
          "tokens": cardTokensComp,
-@@ -168,6 +180,115 @@
+@@ -169,6 +181,115 @@
          }
      }
  
@@ -200,24 +200,28 @@ diff --color -ruN a/contents/ui/FullView.qml b/contents/ui/FullView.qml
          id: cardUsageComp
          RowLayout {
 diff --color -ruN a/contents/ui/main.qml b/contents/ui/main.qml
---- a/contents/ui/main.qml	2026-12-09 17:20:54.012594079 +0100
-+++ b/contents/ui/main.qml	2026-12-09 17:20:54.014660654 +0100
-@@ -1072,6 +1072,7 @@
+--- a/contents/ui/main.qml	2026-12-17 13:42:46.039370012 +0100
++++ b/contents/ui/main.qml	2026-12-17 13:42:46.041139234 +0100
+@@ -1085,6 +1085,7 @@
+         root.rateLimitRetryMs = 0
          root.lastFetchTime = 0
-         root.autoRefreshAttempted = false
-         loadCredentials()
-+        fetchSecond()
+         loadUsage(true)
++        fetchSecond(true)
      }
  
      // Compact representation (panel)
-@@ -2219,6 +2220,108 @@
+@@ -2460,6 +2461,102 @@
          onNewData: function(sourceName, data) { disconnectSource(sourceName) }
      }
  
 +    // === Second account (local patch, not upstream) ===
-+    // Shows a second Claude account (its own config folder) next to the main one.
++    // Shows a second Claude account (its own Claude config folder) next to the main one.
 +    // Setting: secondCredentialsPath, a Claude config folder such as ~/.claude-tsa.
-+    readonly property string secondPath: (Plasmoid.configuration.secondCredentialsPath || "").trim().replace(/\/+$/, "")
++    // Since 3.0.0 usage comes from Claude Code itself: usage_report.sh runs with
++    // CLAUDE_CONFIG_DIR set to that folder, exactly like the main account.
++    // The script keeps its own cache and lock per account.
++    readonly property string secondPath: (Plasmoid.configuration.secondCredentialsPath || "").trim()
++        .replace(/\/*\.credentials\.json$/, "").replace(/(.)\/+$/, "$1")
 +    readonly property bool hasSecond: root.secondPath !== ""
 +    property real secondSessionPercent: 0
 +    property real secondWeeklyPercent: 0
@@ -227,93 +231,83 @@ diff --color -ruN a/contents/ui/main.qml b/contents/ui/main.qml
 +    property string secondPlan: ""
 +    property string secondError: ""
 +    property bool secondLoaded: false
-+    property bool secondRefreshTried: false
++    property bool secondRunInFlight: false
 +    readonly property real secondSessionTimePct: elapsedPct(root.secondSessionResetTime, 18000000)
 +    readonly property real secondWeeklyTimePct: elapsedPct(root.secondWeeklyResetTime, 604800000)
++    readonly property string secondCmdPrefix: "env CLAUDE_CONFIG_DIR=" + shQuotePath(root.secondPath) + " "
++        + (root.proxyIsHttp ? "env HTTPS_PROXY=" + shQuote(root.proxyUrl) + " HTTP_PROXY=" + shQuote(root.proxyUrl) + " " : "")
++        + "sh " + shQuote(root.usageScriptPath)
 +
-+    function fetchSecond() {
-+        if (!root.hasSecond) return
-+        var dir = shQuotePath(root.secondPath)
-+        var script = Qt.resolvedUrl("../scripts/fetch_usage.sh").toString().replace("file://", "")
-+        var proxyEnv = root.proxyUrl ? "env CLAUDE_USAGE_PROXY=" + shQuote(root.proxyUrl) + " " : ""
-+        secondFetcher.connectSource(proxyEnv + "sh '" + script + "' " + dir + "/.credentials.json")
-+        secondAccountReader.connectSource("cat -- " + dir + "/.credentials.json 2>/dev/null; echo; echo @@SPLIT@@; cat -- " + dir + "/.claude.json 2>/dev/null")
++    function fetchSecond(force) {
++        if (!root.hasSecond || root.secondRunInFlight) return
++        root.secondRunInFlight = true
++        secondWatchdog.restart()
++        secondRunner.connectSource(root.secondCmdPrefix + (force ? " force" : " poll"))
 +    }
 +
 +    Plasma5Support.DataSource {
-+        id: secondFetcher
++        id: secondRunner
 +        engine: "executable"
++        interval: 0
 +        connectedSources: []
 +
 +        onNewData: function(sourceName, data) {
 +            disconnectSource(sourceName)
-+            var stdout = data["stdout"] || ""
-+            if (stdout.trim() === "NOCREDS") {
-+                root.secondError = i18n.tr("Not signed in")
-+                return
++            root.secondRunInFlight = false
++            secondWatchdog.stop()
++            var r = UsageParse.interpretRun(UsageParse.parseRunnerOutput(data["stdout"] || ""), Date.now())
++            if (r.account && r.account.loggedIn) {
++                root.secondEmail = r.account.email
++                if (r.account.plan !== "") root.secondPlan = r.account.plan
 +            }
-+            var idx = stdout.lastIndexOf("\n")
-+            var status = parseInt((idx >= 0 ? stdout.substring(idx + 1) : "").trim().split(" ")[0]) || 0
-+            var body = idx >= 0 ? stdout.substring(0, idx) : ""
-+            if (status === 200) {
-+                try {
-+                    var d = JSON.parse(body)
-+                    var fiveHour = d.five_hour || {}
-+                    var sevenDay = d.seven_day || {}
-+                    root.secondSessionPercent = fiveHour.utilization || 0
-+                    root.secondWeeklyPercent = sevenDay.utilization || 0
-+                    root.secondSessionResetTime = fiveHour.resets_at ? new Date(fiveHour.resets_at) : null
-+                    root.secondWeeklyResetTime = sevenDay.resets_at ? new Date(sevenDay.resets_at) : null
-+                    root.secondError = ""
-+                    root.secondLoaded = true
-+                    root.secondRefreshTried = false
-+                } catch (e) {
-+                    root.secondError = "Parse error"
-+                }
-+            } else if (status === 401 && !root.secondRefreshTried) {
-+                // Expired token: let the claude CLI of that folder refresh it, then retry.
-+                root.secondRefreshTried = true
-+                var script = Qt.resolvedUrl("../scripts/silent-refresh.sh").toString().replace("file://", "")
-+                secondRefreshRunner.connectSource("env CLAUDE_CONFIG_DIR=" + shQuotePath(root.secondPath) + " sh '" + script + "'")
-+            } else {
-+                root.secondError = status === 429 ? i18n.tr("Rate limited") : ("HTTP " + status)
-+                console.log("Claude Usage: second account error, status", status)
++            switch (r.state) {
++            case "ok":
++                var u = r.usage
++                root.secondSessionPercent = u.sessionKnown ? u.session : 0
++                root.secondWeeklyPercent = u.weekly
++                root.secondSessionResetTime = u.sessionResetsAt > 0 ? new Date(u.sessionResetsAt) : null
++                root.secondWeeklyResetTime = u.weeklyResetsAt > 0 ? new Date(u.weeklyResetsAt) : null
++                root.secondError = ""
++                root.secondLoaded = true
++                break
++            case "signedout":
++                root.secondError = i18n.tr("Not logged in")
++                break
++            case "tokenerror":
++                root.secondError = "Sign-in expired: run claude with CLAUDE_CONFIG_DIR=" + root.secondPath
++                break
++            case "ratelimited":
++                root.secondError = i18n.tr("Rate limited")
++                break
++            default:
++                // network, busy, unavailable: keep the last numbers
++                console.log("Claude Usage: second account, no usage this time:", r.state, r.reason || "")
++                if (!root.secondLoaded) root.secondError = r.state
++                break
 +            }
 +        }
 +    }
 +
-+    Plasma5Support.DataSource {
-+        id: secondRefreshRunner
-+        engine: "executable"
-+        connectedSources: []
-+        onNewData: function(sourceName, data) {
-+            disconnectSource(sourceName)
-+            fetchSecond()
-+        }
-+    }
-+
-+    Plasma5Support.DataSource {
-+        id: secondAccountReader
-+        engine: "executable"
-+        connectedSources: []
-+
-+        onNewData: function(sourceName, data) {
-+            disconnectSource(sourceName)
-+            var parts = (data["stdout"] || "").split("@@SPLIT@@")
-+            var sub = ""
-+            try { sub = (JSON.parse(parts[0]).claudeAiOauth || {}).subscriptionType || "" } catch (e) {}
-+            root.secondPlan = sub ? sub.charAt(0).toUpperCase() + sub.slice(1) : ""
-+            try { root.secondEmail = (JSON.parse(parts[1] || "{}").oauthAccount || {}).emailAddress || "" } catch (e) {}
++    Timer {
++        id: secondWatchdog
++        interval: 240000
++        repeat: false
++        onTriggered: {
++            secondRunner.connectedSources = []
++            root.secondRunInFlight = false
 +        }
 +    }
 +
 +    Timer {
 +        id: secondTimer
-+        interval: Math.max(Plasmoid.configuration.refreshInterval || 5, 1) * 60000
++        // Same pace as the main account: every refresh interval while Claude Code
++        // runs, every 30 minutes when it does not.
++        interval: (root.claudeProcessRunning ? root.refreshIntervalMinutes
++            : Math.max(root.refreshIntervalMinutes, root.idleIntervalMinutes)) * 60000
 +        running: root.hasSecond
 +        repeat: true
 +        triggeredOnStart: true
-+        onTriggered: fetchSecond()
++        onTriggered: fetchSecond(false)
 +    }
 +
      Component.onCompleted: {
